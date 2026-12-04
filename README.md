@@ -62,7 +62,7 @@ rejected rather than truncated. Chat is not exposed.
 Only one session may be active per process, and it keeps the Node.js event loop
 alive until stopped. If a network failure disables the session or its event
 queue overflows, it emits an error and must be restarted explicitly. See
-[API.md](API.md) and [the example](examples/biblesync.js).
+[API.md](API.md) for the full API.
 
 **BibleSync is not authenticated or encrypted.** The passphrase separates
 conversations, but does not protect them from observation or spoofing. Do not
@@ -74,6 +74,21 @@ may require Wi-Fi/multicast permissions and a `WifiManager.MulticastLock`; iOS
 may require a local-network usage description and multicast entitlement. Stop
 or suspend the session when the host cannot receive multicast. A successful
 native build does not establish device networking compatibility.
+
+## Example
+
+After installing dependencies and building the addon, run the
+[example](examples/biblesync.js) from the repository root:
+
+```sh
+node examples/biblesync.js
+```
+
+It starts an audience session with the default `BibleSync` passphrase,
+automatically follows discovered speakers, logs their navigation, and stops
+after 30 seconds. The other participant must use the same passphrase and a
+network that supports the multicast traffic described above. Only automatically
+follow speakers on a network where you are comfortable receiving their messages.
 
 ## Tests
 

@@ -25,6 +25,11 @@ function replaceOnce(from, to) {
 replaceOnce('if (bind(server_fd, (struct sockaddr*)&server,',
   'if (::bind(server_fd, (struct sockaddr*)&server,');
 
+// Make the intentional assignment and validated array index explicit.
+replaceOnce("chase = strchr(chase, '\\n'); ++chase)",
+  "(chase = strchr(chase, '\\n')); ++chase)");
+replaceOnce('outbound_fill_count[message_type]', 'outbound_fill_count[static_cast<int>(message_type)]');
+
 // Report failures of Windows UUID generation rather than using an invalid UUID.
 replaceOnce('#include <biblesync.hh>', '#include <biblesync.hh>\nextern thread_local int node_bible_sync_uuid_error;');
 replaceOnce('    UuidCreate(&u);', `    RPC_STATUS status = UuidCreate(&u);
