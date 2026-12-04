@@ -1,0 +1,22 @@
+{
+  "name": "node-bible-sync",
+  "version": "0.1.0",
+  "description": "Node.js interface to BibleSync for local-network Bible navigation",
+  "main": "index.js",
+  "gypfile": true,
+  "license": "GPL-2.0+",
+  "scripts": {
+    "build": "node-gyp rebuild",
+    "clean": "node-gyp clean",
+    "doc": "jsdoc2md biblesync.js > API.md",
+    "test": "jest"
+  },
+  "dependencies": {
+    "node-addon-api": "^8.2.2"
+  },
+  "devDependencies": {
+    "jest": "^30.0.5",
+    "jsdoc-to-markdown": "^9.1.1",
+    "node-gyp": "^12.1.0"
+  }
+}

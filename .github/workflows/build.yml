@@ -1,0 +1,29 @@
+name: node-bible-sync build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm run doc
+      - run: npm test -- --runInBand
+      - name: Run multicast, network-failure and upstream interoperability tests
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libbiblesync-dev
+          cc -shared -fPIC test/fixtures/biblesync_fail_send.c -ldl -o "$RUNNER_TEMP/biblesync-fail-send.so"
+          c++ -std=c++11 -Isrc/biblesync_compat -I/usr/include/biblesync test/fixtures/biblesync_system_peer.cpp -lbiblesync -o "$RUNNER_TEMP/biblesync-system-peer"
+          BIBLESYNC_INTEGRATION=1 BIBLESYNC_FAIL_SEND_LIBRARY="$RUNNER_TEMP/biblesync-fail-send.so" BIBLESYNC_SYSTEM_PEER="$RUNNER_TEMP/biblesync-system-peer" npm test -- --runInBand test/biblesync_integration.test.js
