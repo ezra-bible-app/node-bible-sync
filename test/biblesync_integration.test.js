@@ -17,12 +17,114 @@
    If not, see <http://www.gnu.org/licenses/>. */
 
 const path = require('path');
-const { fork, spawn } = require('child_process');
+const { fork, spawn, spawnSync } = require('child_process');
 const { randomBytes } = require('crypto');
 const readline = require('readline');
+const dgram = require('dgram');
+const { performance } = require('perf_hooks');
 
 const integration = process.env.BIBLESYNC_INTEGRATION === '1' ? test : test.skip;
-jest.setTimeout(50000);
+jest.setTimeout(110000);
+
+const timerIntegration = process.env.BIBLESYNC_TIMER_PEER ? integration : test.skip;
+timerIntegration('packet-only polls preserve maintenance counters and bounded batches', () => {
+  const result = spawnSync(process.env.BIBLESYNC_TIMER_PEER, [], { encoding: 'utf8', timeout: 10000 });
+  expect(result.error).toBeUndefined();
+  expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 0, stderr: '' });
+  expect(result.stdout).toContain('packet-only timers and bounded batch verified');
+});
+
+integration('measures discovery after a running speaker sends its next beacon', async () => {
+  const passphrase = `nsi-test-${randomBytes(12).toString('hex')}`;
+  const observer = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+  const beacons = [];
+  let wakeBeacon;
+  observer.on('message', packet => {
+    if (packet[5] === 3 && packet.includes(Buffer.from(passphrase))) {
+      beacons.push(performance.now());
+      if (wakeBeacon) wakeBeacon();
+    }
+  });
+  await new Promise((resolve, reject) => {
+    observer.once('error', reject);
+    observer.bind(22272, () => {
+      try {
+        observer.addMembership('239.225.27.227');
+        resolve();
+      } catch (error) {
+        reject(error);
+      }
+    });
+  });
+  async function nextBeacon(index) {
+    while (beacons.length <= index) {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Timed out waiting for beacon')), 15000);
+        wakeBeacon = () => { clearTimeout(timer); wakeBeacon = null; resolve(); };
+      });
+    }
+    return beacons[index];
+  }
+  const speaker = peer('speaker', 'latency-speaker', passphrase);
+  let audience;
+  const latencies = [];
+  const intervals = [];
+  const joinWaits = [];
+  try {
+    await speaker.waitFor(message => message.type === 'ready');
+    let previous = await nextBeacon(0);
+    for (const delay of [250, 5000]) {
+      await new Promise(resolve => setTimeout(resolve, Math.max(0, previous + delay - performance.now())));
+      audience = peer('audience', `latency-audience-${delay}`, passphrase);
+      await audience.waitFor(message => message.type === 'ready');
+      const joined = performance.now();
+      const discovery = audience.waitFor(message => message.type === 'speaker', 15000)
+        .then(message => ({ message, time: performance.now() }));
+      const arrival = await nextBeacon(latencies.length + 1);
+      const found = await discovery;
+      expect(found.message.data).toMatchObject({ user: 'latency-speaker', listening: false });
+      expect(arrival - previous).toBeGreaterThan(8500);
+      expect(arrival - previous).toBeLessThan(12000);
+      expect(arrival).toBeGreaterThan(joined);
+      intervals.push(arrival - previous);
+      joinWaits.push(arrival - joined);
+      const latency = found.time - arrival;
+      latencies.push(latency);
+      if (process.env.BIBLESYNC_LATENCY_BASELINE !== '1') {
+        expect(latency).toBeLessThan(500);
+      }
+      if (delay !== 5000) {
+        await audience.command('stop');
+        audience.child.disconnect();
+        audience = null;
+      }
+      previous = arrival;
+    }
+    console.log(`Beacon arrival-to-discovery latency (ms): ${latencies.map(n => n.toFixed(1)).join(', ')}`);
+    for (let i = 3; i <= 5; i++) {
+      const arrival = await nextBeacon(i);
+      expect(arrival - previous).toBeGreaterThan(8500);
+      expect(arrival - previous).toBeLessThan(12000);
+      expect(audience.events.filter(message => message.type === 'speakerRemoved')).toEqual([]);
+      intervals.push(arrival - previous);
+      previous = arrival;
+    }
+    console.log(`Beacon intervals (ms): ${intervals.map(n => n.toFixed(1)).join(', ')}`);
+    console.log(`Audience join-to-beacon waits (ms): ${joinWaits.map(n => n.toFixed(1)).join(', ')}`);
+    await speaker.command('stop');
+    await audience.waitFor(message => message.type === 'speakerRemoved', 35000);
+    const lifetime = performance.now() - previous;
+    expect(lifetime).toBeGreaterThan(27000);
+    expect(lifetime).toBeLessThan(35000);
+    console.log(`Last beacon-to-expiry (ms): ${lifetime.toFixed(1)}`);
+  } finally {
+    if (audience && audience.child.connected) await audience.command('stop').catch(() => {});
+    if (audience && audience.child.connected) audience.child.disconnect();
+    if (speaker.child.connected) await speaker.command('stop').catch(() => {});
+    if (speaker.child.connected) speaker.child.disconnect();
+    observer.close();
+  }
+});
 
 function peer(mode, name, passphrase, immediate = false, environment = {}) {
   const child = fork(path.join(__dirname, 'fixtures', 'biblesync_peer.js'), [mode, name, passphrase, immediate ? 'immediate' : ''], {
@@ -263,5 +365,117 @@ integration('personal peers can explicitly follow one another in both directions
     if (first.child.connected) first.child.disconnect();
     if (second && second.child.exitCode === null) second.child.kill();
     if (first.child.exitCode === null) first.child.kill();
+  }
+});
+
+integration('multiple speakers require separate approval and restart cleanly', async () => {
+  const passphrase = `nsi-test-${randomBytes(12).toString('hex')}`;
+  const audience = peer('audience', 'main-audience', passphrase);
+  const others = [];
+  try {
+    await audience.waitFor(message => message.type === 'ready');
+    const presenceOnly = peer('audience', 'presence-only', passphrase);
+    others.push(presenceOnly);
+    await presenceOnly.waitFor(message => message.type === 'ready');
+    await audience.waitFor(message => message.type === 'presence' && message.data.user === 'presence-only');
+    expect(audience.events.filter(message => message.type === 'speaker')).toEqual([]);
+
+    const first = peer('speaker', 'first-speaker', passphrase);
+    others.push(first);
+    await first.waitFor(message => message.type === 'ready');
+    const firstSpeaker = (await audience.waitFor(message => message.type === 'speaker')).data;
+    const second = peer('speaker', 'second-speaker', passphrase);
+    others.push(second);
+    await second.waitFor(message => message.type === 'ready');
+    const secondSpeaker = (await audience.waitFor(message => message.type === 'speaker')).data;
+    expect(firstSpeaker.listening).toBe(false);
+    expect(secondSpeaker.listening).toBe(false);
+    expect(firstSpeaker.speakerId).not.toBe(secondSpeaker.speakerId);
+    await audience.command('listen', { speakerId: firstSpeaker.speakerId, listening: true });
+    await first.command('send', { data: { bible: 'KJV', reference: 'John.3.16' } });
+    await second.command('send', { data: { bible: 'KJV', reference: 'John.3.17' } });
+    expect((await audience.waitFor(message => message.type === 'navigation')).data.speakerId)
+      .toBe(firstSpeaker.speakerId);
+    await audience.waitFor(message => message.type === 'diagnostic' && message.data.message.startsWith('sync: second-speaker'));
+    expect(audience.events.filter(message => message.type === 'navigation')).toEqual([]);
+    await audience.command('listen', { speakerId: firstSpeaker.speakerId, listening: false });
+    await audience.command('listen', { speakerId: secondSpeaker.speakerId, listening: true });
+    await second.command('send', { data: { bible: 'KJV', reference: 'John.3.18' } });
+    expect((await audience.waitFor(message => message.type === 'navigation')).data.speakerId)
+      .toBe(secondSpeaker.speakerId);
+    await audience.command('stop');
+    audience.events.length = 0;
+    await second.command('send', { data: { bible: 'KJV', reference: 'John.3.19' } });
+    await new Promise(resolve => setTimeout(resolve, 300));
+    expect(audience.events).toEqual([]);
+    await audience.command('start', { mode: 'audience' });
+    const rediscovered = (await audience.waitFor(message => message.type === 'speaker', 15000)).data;
+    expect(rediscovered.listening).toBe(false);
+  } finally {
+    for (const other of others) {
+      if (other.child.connected) await other.command('stop').catch(() => {});
+      if (other.child.connected) other.child.disconnect();
+      if (other.child.exitCode === null) other.child.kill();
+    }
+    if (audience.child.connected) await audience.command('stop').catch(() => {});
+    if (audience.child.connected) audience.child.disconnect();
+    if (audience.child.exitCode === null) audience.child.kill();
+  }
+});
+
+integration('busy receive queue reports overflow and permits restart', async () => {
+  const passphrase = `nsi-test-${randomBytes(12).toString('hex')}`;
+  const audience = peer('audience', 'busy-audience', passphrase);
+  let speaker;
+  try {
+    await audience.waitFor(message => message.type === 'ready');
+    speaker = peer('speaker', 'busy-speaker', passphrase);
+    await speaker.waitFor(message => message.type === 'ready');
+    const discovery = await audience.waitFor(message => message.type === 'speaker');
+    await audience.command('listen', { speakerId: discovery.data.speakerId, listening: true });
+    const block = audience.command('block', { duration: 3500 });
+    await audience.waitFor(message => message.type === 'blocking');
+    await speaker.command('burst', { count: 500, interval: 4 });
+    await block;
+    const failure = await audience.waitFor(message => message.type === 'error' && message.message.includes('event queue overflow'));
+    expect(failure.message).toContain('session stopped');
+    await audience.command('start', { mode: 'audience' });
+    await audience.command('stop');
+  } finally {
+    if (speaker && speaker.child.connected) await speaker.command('stop').catch(() => {});
+    if (speaker && speaker.child.connected) speaker.child.disconnect();
+    if (speaker && speaker.child.exitCode === null) speaker.child.kill();
+    if (audience.child.connected) await audience.command('stop').catch(() => {});
+    if (audience.child.connected) audience.child.disconnect();
+    if (audience.child.exitCode === null) audience.child.kill();
+  }
+});
+
+integration('stop remains responsive while packets arrive and suppresses later events', async () => {
+  const passphrase = `nsi-test-${randomBytes(12).toString('hex')}`;
+  const audience = peer('audience', 'stop-audience', passphrase);
+  let speaker;
+  try {
+    await audience.waitFor(message => message.type === 'ready');
+    speaker = peer('speaker', 'stop-speaker', passphrase);
+    await speaker.waitFor(message => message.type === 'ready');
+    const discovery = await audience.waitFor(message => message.type === 'speaker');
+    await audience.command('listen', { speakerId: discovery.data.speakerId, listening: true });
+    const burst = speaker.command('burst', { count: 300, interval: 4 });
+    await audience.waitFor(message => message.type === 'navigation');
+    const start = performance.now();
+    await audience.command('stop');
+    expect(performance.now() - start).toBeLessThan(2000);
+    audience.events.length = 0;
+    await burst;
+    await new Promise(resolve => setTimeout(resolve, 300));
+    expect(audience.events).toEqual([]);
+  } finally {
+    if (speaker && speaker.child.connected) await speaker.command('stop').catch(() => {});
+    if (speaker && speaker.child.connected) speaker.child.disconnect();
+    if (speaker && speaker.child.exitCode === null) speaker.child.kill();
+    if (audience.child.connected) await audience.command('stop').catch(() => {});
+    if (audience.child.connected) audience.child.disconnect();
+    if (audience.child.exitCode === null) audience.child.kill();
   }
 });

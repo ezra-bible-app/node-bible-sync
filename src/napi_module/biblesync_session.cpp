@@ -18,6 +18,7 @@
 
 #include "biblesync_session.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <utility>
 #include <biblesync.hh>
@@ -335,13 +336,18 @@ void BibleSyncSession::Run(std::string id, std::string mode)
     }
     Emit(std::move(result), false);
 
-    auto nextPoll = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    using Clock = std::chrono::steady_clock;
+    const auto packetInterval = std::chrono::milliseconds(100);
+    const auto maintenanceInterval = std::chrono::seconds(1);
+    auto nextPacket = Clock::now() + packetInterval;
+    auto nextMaintenance = Clock::now() + maintenanceInterval;
     while (started && !overflow_) {
         Command command;
         bool haveCommand = false;
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            wake_.wait_until(lock, nextPoll, [this] { return closing_ || !commands_.empty(); });
+            wake_.wait_until(lock, std::min(nextPacket, nextMaintenance),
+                             [this] { return closing_ || !commands_.empty(); });
             if (!commands_.empty()) {
                 command = std::move(commands_.front());
                 commands_.pop_front();
@@ -393,13 +399,27 @@ void BibleSyncSession::Run(std::string id, std::string mode)
             }
             Emit(std::move(response), false);
         }
-        if (std::chrono::steady_clock::now() >= nextPoll) {
-            BibleSync::Receive(&sync);
+        auto now = Clock::now();
+        if (!overflow_ && (now >= nextPacket || now >= nextMaintenance)) {
+            const bool maintenanceDue = now >= nextMaintenance;
+            if (maintenanceDue) {
+                BibleSync::Receive(&sync);
+            } else {
+                BibleSync::ReceivePackets(&sync);
+            }
             if (sync.getMode() == BSP_MODE_DISABLE) {
                 fatalError_ = "BibleSync stopped after a network failure";
                 overflow_ = true;
             }
-            nextPoll = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+            now = Clock::now();
+            if (maintenanceDue) {
+                nextMaintenance += maintenanceInterval;
+                if (nextMaintenance <= now) nextMaintenance = now + maintenanceInterval;
+            }
+            if (nextPacket <= now) {
+                nextPacket += packetInterval;
+                if (nextPacket <= now) nextPacket = now + packetInterval;
+            }
         }
     }
     {

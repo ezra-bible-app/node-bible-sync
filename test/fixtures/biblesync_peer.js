@@ -35,6 +35,15 @@ process.on('message', async command => {
     if (command.type === 'start') await session.start(command.mode);
     else if (command.type === 'send') await session.sendNavigation(command.data);
     else if (command.type === 'listen') await session.setSpeakerListening(command.speakerId, command.listening);
+    else if (command.type === 'burst') {
+      for (let i = 0; i < command.count; i++) {
+        await session.sendNavigation({ bible: 'KJV', reference: 'John.3.16' });
+        await new Promise(resolve => setTimeout(resolve, command.interval));
+      }
+    } else if (command.type === 'block') {
+      await new Promise(resolve => process.send({ type: 'blocking' }, resolve));
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, command.duration);
+    }
     else if (command.type === 'stop') await session.stop();
     else throw new Error('Unknown command');
     process.send({ type: 'result', id: command.id });

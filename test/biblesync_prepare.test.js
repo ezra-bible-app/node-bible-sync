@@ -64,7 +64,11 @@ test('prepares identical output for LF and CRLF checkouts without changing upstr
     path.join(path.dirname(output), 'biblesync.hh')
   ]);
   expect(lfOutput[0][1]).toContain('if (::bind(server_fd, (struct sockaddr*)&server,');
+  expect(lfOutput[0][1]).toContain('ReceiveInternal(false)');
+  expect(lfOutput[0][1]).toContain('if (!maintenance)\n        return TRUE;');
+  expect(lfOutput[0][1]).toContain('packets < 64');
   expect(lfOutput[1][1]).toContain('bool winsock_initialized = false;');
+  expect(lfOutput[1][1]).toContain('static int ReceivePackets(void *myself);');
 
   fs.writeFileSync.mockClear();
   const crlfOutput = prepare(
@@ -72,6 +76,16 @@ test('prepares identical output for LF and CRLF checkouts without changing upstr
     upstreamHeader.replace(/\n/g, '\r\n')
   );
   expect(crlfOutput).toEqual(lfOutput);
+});
+
+test.each([
+  ['source', upstream => upstream.replace('int BibleSync::ReceiveInternal()', 'int BibleSync::changed()')],
+  ['header', upstream => upstream.replace('    int ReceiveInternal();', '    int changed();')]
+])('rejects unexpected receive %s before writing generated files', (part, mutate) => {
+  const source = part === 'source' ? mutate(upstreamSource) : upstreamSource;
+  const header = part === 'header' ? mutate(upstreamHeader) : upstreamHeader;
+  expect(() => prepare(source, header)).toThrow('Unexpected BibleSync 2.2.0');
+  expect(fs.writeFileSync).not.toHaveBeenCalled();
 });
 
 test('still rejects unexpected upstream source', () => {

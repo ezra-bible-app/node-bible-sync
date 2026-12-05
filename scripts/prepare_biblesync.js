@@ -39,6 +39,14 @@ function replaceOnce(from, to) {
   source = source.slice(0, first) + to + source.slice(first + from.length);
 }
 
+function replaceHeaderOnce(from, to) {
+  const first = header.indexOf(from);
+  if (first < 0 || header.indexOf(from, first + from.length) !== -1) {
+    throw new Error(`Unexpected BibleSync 2.2.0 header; cannot apply change: ${from.slice(0, 60)}`);
+  }
+  header = header.slice(0, first) + to + header.slice(first + from.length);
+}
+
 // Avoid std::bind being selected instead of the socket function by libc++.
 replaceOnce('if (bind(server_fd, (struct sockaddr*)&server,',
   'if (::bind(server_fd, (struct sockaddr*)&server,');
@@ -86,6 +94,22 @@ replaceOnce(`    return;
 // Bound one receive batch so a busy network cannot prevent shutdown forever.
 replaceOnce('while ((recv_size = InitSelectRead(dump, &source, &bsp)) > 0)',
   'for (unsigned packets = 0; packets < 64 && (recv_size = InitSelectRead(dump, &source, &bsp)) > 0; ++packets)');
+
+// Keep upstream Receive() maintenance semantics, while allowing packet-only polls.
+replaceOnce('return ((BibleSync *)myself)->ReceiveInternal();',
+  `return ((BibleSync *)myself)->ReceiveInternal(true);
+}
+
+int BibleSync::ReceivePackets(void *myself)
+{
+    return ((BibleSync *)myself)->ReceiveInternal(false);`);
+replaceOnce('int BibleSync::ReceiveInternal()', 'int BibleSync::ReceiveInternal(bool maintenance)');
+replaceOnce(`    // beacon-related tasks: others' aging and sending our beacon.
+    ageSpeakers();`, `    if (!maintenance)
+        return TRUE;
+
+    // beacon-related tasks: others' aging and sending our beacon.
+    ageSpeakers();`);
 
 // Do not announce a session when socket setup or the initial beacon failed.
 replaceOnce('if ((mode == BSP_MODE_PERSONAL) || (mode == BSP_MODE_SPEAKER))\n\t{\n\t    TransmitInternal(BSP_BEACON);',
@@ -174,16 +198,19 @@ void BibleSync::InterfaceAddress()
 
 ` + source.slice(end + '#endif /* linux */\n\n'.length);
 
-fs.mkdirSync(path.dirname(output), { recursive: true });
-fs.writeFileSync(output, source);
 const passphraseGetter = '    inline string getPassphrase(void) { return passphrase; };';
-if (header.split(passphraseGetter).length !== 2) throw new Error('Unexpected BibleSync 2.2.0 header');
-header = header.replace(passphraseGetter, `${passphraseGetter}
+replaceHeaderOnce(passphraseGetter, `${passphraseGetter}
     inline string getDevice(void) { return device; };`);
 const socketFields = '    int server_fd, client_fd;';
-if (header.split(socketFields).length !== 2) throw new Error('Unexpected BibleSync 2.2.0 socket fields');
-header = header.replace(socketFields, `${socketFields}
+replaceHeaderOnce(socketFields, `${socketFields}
 #ifdef WIN32
     bool winsock_initialized = false;
 #endif`);
+replaceHeaderOnce('    int ReceiveInternal();\t\t// C++ object context.',
+  '    int ReceiveInternal(bool maintenance);\t// C++ object context.');
+replaceHeaderOnce('    static int Receive(void *myself); // assume C context: poll from timeout.',
+  `    static int Receive(void *myself); // assume C context: poll from timeout.
+    static int ReceivePackets(void *myself); // drain packets without advancing timers.`);
+fs.mkdirSync(path.dirname(output), { recursive: true });
+fs.writeFileSync(output, source);
 fs.writeFileSync(path.join(path.dirname(output), 'biblesync.hh'), header);

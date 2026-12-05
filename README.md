@@ -72,11 +72,20 @@ conversations, but does not protect them from observation or spoofing. Do not
 use it as a password or rely on it on an untrusted network. IPv4 multicast
 `239.225.27.227`, UDP port `22272`, must be supported by the network and firewall.
 
+The worker checks for incoming packets approximately every 100 ms while active;
+beacon transmission and speaker aging still use a one-second maintenance tick.
+Discovery of an already-running speaker also depends on when its next beacon
+arrives: standard speakers send one roughly every 10 seconds. These polling
+intervals are not latency guarantees, especially under load.
+
 Mobile hosts are responsible for permissions and lifecycle handling. Android
 may require Wi-Fi/multicast permissions and a `WifiManager.MulticastLock`; iOS
 may require a local-network usage description and multicast entitlement. Stop
 or suspend the session when the host cannot receive multicast. A successful
 native build does not establish device networking compatibility.
+The timed polling increases idle worker wakeups compared with a one-second
+poll; its battery impact depends on the device and has not been measured on
+mobile hardware.
 
 ## Example
 
@@ -104,11 +113,17 @@ BibleSync-library interoperability run. To run multicast and fault tests locally
 
 ```sh
 cc -shared -fPIC test/fixtures/biblesync_fail_send.c -ldl -o build/biblesync-fail-send.so
+c++ -std=c++11 -pthread -Isrc/biblesync_compat -Ibuild/Release/obj/gen \
+  test/fixtures/biblesync_packet_timers.cpp build/Release/obj/gen/biblesync.cc \
+  -o build/biblesync-packet-timers
 BIBLESYNC_INTEGRATION=1 BIBLESYNC_FAIL_SEND_LIBRARY="$PWD/build/biblesync-fail-send.so" \
+  BIBLESYNC_TIMER_PEER="$PWD/build/biblesync-packet-timers" \
   npm test -- --runInBand test/biblesync_integration.test.js
 ```
 
-These tests require local IPv4 multicast. Set `BIBLESYNC_SYSTEM_PEER` to the
+These tests require local IPv4 multicast; the compiler commands shown are for
+Linux. The timing test runs for roughly 80 seconds to observe several
+standard beacon cycles and subsequent expiry. Set `BIBLESYNC_SYSTEM_PEER` to the
 compiled `test/fixtures/biblesync_system_peer.cpp` linked against an installed
 BibleSync library to also run bidirectional interoperability tests. See the
 Linux CI workflow for compilation.

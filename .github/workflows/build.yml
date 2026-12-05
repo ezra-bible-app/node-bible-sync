@@ -36,4 +36,5 @@ jobs:
           sudo apt-get install -y libbiblesync-dev
           cc -shared -fPIC test/fixtures/biblesync_fail_send.c -ldl -o "$RUNNER_TEMP/biblesync-fail-send.so"
           c++ -std=c++11 -Isrc/biblesync_compat -I/usr/include/biblesync test/fixtures/biblesync_system_peer.cpp -lbiblesync -o "$RUNNER_TEMP/biblesync-system-peer"
-          BIBLESYNC_INTEGRATION=1 BIBLESYNC_FAIL_SEND_LIBRARY="$RUNNER_TEMP/biblesync-fail-send.so" BIBLESYNC_SYSTEM_PEER="$RUNNER_TEMP/biblesync-system-peer" npm test -- --runInBand test/biblesync_integration.test.js
+          c++ -std=c++11 -pthread -Isrc/biblesync_compat -Ibuild/Release/obj/gen test/fixtures/biblesync_packet_timers.cpp build/Release/obj/gen/biblesync.cc -o "$RUNNER_TEMP/biblesync-packet-timers"
+          BIBLESYNC_INTEGRATION=1 BIBLESYNC_FAIL_SEND_LIBRARY="$RUNNER_TEMP/biblesync-fail-send.so" BIBLESYNC_SYSTEM_PEER="$RUNNER_TEMP/biblesync-system-peer" BIBLESYNC_TIMER_PEER="$RUNNER_TEMP/biblesync-packet-timers" npm test -- --runInBand test/biblesync_integration.test.js
