@@ -1,6 +1,6 @@
 {
   "name": "node-bible-sync",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Node.js wrapper of biblesync, a multicast shared co-navigation library for Bible programs",
   "keywords": [
     "bible",
