@@ -3,3 +3,4 @@
 /biblesync
 /.biblesync-fetch-*
 package-lock.json
+deploy_local.sh
