@@ -1,7 +1,7 @@
 {
   "name": "node-bible-sync",
   "version": "0.1.0",
-  "description": "Node.js interface to BibleSync for local-network Bible navigation",
+  "description": "Node.js wrapper of biblesync, a multicast shared co-navigation library for Bible programs",
   "main": "index.js",
   "gypfile": true,
   "license": "GPL-2.0+",
