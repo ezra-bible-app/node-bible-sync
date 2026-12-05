@@ -9,9 +9,9 @@ if (!output) throw new Error('BibleSync generated source path is required');
 fetchBibleSync();
 
 const sourcePath = path.join(__dirname, '..', 'biblesync', 'src', 'biblesync.cc');
-let source = fs.readFileSync(sourcePath, 'utf8');
+let source = fs.readFileSync(sourcePath, 'utf8').replace(/\r\n/g, '\n');
 const headerPath = path.join(__dirname, '..', 'biblesync', 'include', 'biblesync.hh');
-let header = fs.readFileSync(headerPath, 'utf8');
+let header = fs.readFileSync(headerPath, 'utf8').replace(/\r\n/g, '\n');
 
 function replaceOnce(from, to) {
   const first = source.indexOf(from);
