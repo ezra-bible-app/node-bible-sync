@@ -27,7 +27,7 @@
       "defines": ["NAPI_DISABLE_CPP_EXCEPTIONS"],
       "conditions": [
         ["OS=='win'", {
-          "defines": ["WIN32"],
+          "defines": ["WIN32", "_WINSOCK_DEPRECATED_NO_WARNINGS"],
           "libraries": ["-lWs2_32.lib", "-lRpcrt4.lib"]
         }],
         ["OS=='android'", {
