@@ -2,6 +2,16 @@
   "name": "node-bible-sync",
   "version": "0.3.0",
   "description": "Node.js wrapper of biblesync, a multicast shared co-navigation library for Bible programs",
+  "keywords": [
+    "bible",
+    "biblesync",
+    "bible-study",
+    "scripture",
+    "navigation",
+    "co-navigation",
+    "multicast",
+    "node-addon"
+  ],
   "main": "index.js",
   "gypfile": true,
   "license": "GPL-2.0+",
