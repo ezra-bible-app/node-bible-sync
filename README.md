@@ -4,13 +4,16 @@
 local-network Bible navigation to Node.js applications, including Ezra Bible
 App. It is independent of node-sword-interface and does not require SWORD.
 
+## BibleSync credits
+
+BibleSync was written by Karl Kleinpaste. BibleSync's implementation is declared public domain by its authors, this package is GPL-2.0-or-later.
+
 ## Installation
 
 Install with `npm install node-bible-sync`. Building requires Git, a C++
 compiler and a Node.js native-addon toolchain. The build downloads pinned
 BibleSync 2.2.0 source and applies portability adaptations without modifying the
-checkout. BibleSync's implementation is declared public domain by its authors;
-this package is GPL-2.0-or-later.
+checkout.
 
 ## Usage
 

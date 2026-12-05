@@ -1,21 +1,24 @@
 #!/bin/sh
-#   Originally developed for node-sword-interface; adapted for node-bible-sync.
+#
+#   This file is part of node-bible-sync.
 #
 #   Copyright (C) 2019 - 2026 Tobias Klein <contact@tklein.info>
 #
-#   node-sword-interface is free software: you can redistribute it and/or modify
+#   node-bible-sync is free software: you can redistribute it and/or modify
 #   it under the terms of the GNU General Public License as published by
 #   the Free Software Foundation, either version 2 of the License, or
 #   (at your option) any later version.
 #
-#   node-sword-interface is distributed in the hope that it will be useful,
+#   node-bible-sync is distributed in the hope that it will be useful,
 #   but WITHOUT ANY WARRANTY; without even the implied warranty of 
 #   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 #   See the GNU General Public License for more details.
 #
 #   You should have received a copy of the GNU General Public License
-#   along with node-sword-interface. See the file COPYING.
+#   along with node-bible-sync. See the file COPYING.
 #   If not, see <http://www.gnu.org/licenses/>.
+
+# Originally developed for node-sword-interface; adapted for node-bible-sync.
 
 set -e
 
