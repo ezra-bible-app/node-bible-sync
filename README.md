@@ -65,7 +65,8 @@ rejected rather than truncated. Chat is not exposed.
 Only one session may be active per process, and it keeps the Node.js event loop
 alive until stopped. If a network failure disables the session or its event
 queue overflows, it emits an error and must be restarted explicitly. See
-[API.md](API.md) for the full API.
+[API.md](API.md) for the full API, and [DESIGN.md](DESIGN.md) for the
+implementation layers and end-to-end call flow.
 
 **BibleSync is not authenticated or encrypted.** The passphrase separates
 conversations, but does not protect them from observation or spoofing. Do not
