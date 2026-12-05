@@ -18,7 +18,17 @@ jobs:
           node-version: '22'
       - run: npm install
       - run: npm run doc
-      - run: npm test -- --runInBand
+      - name: Run tests
+        if: runner.os != 'macOS'
+        run: npm test -- --runInBand
+      - name: Run tests without multicast
+        if: runner.os == 'macOS'
+        run: npm test -- --runInBand --testPathIgnorePatterns=test/biblesync_native.test.js
+      # macOS local network privacy blocks multicast in hosted Actions processes.
+      # https://github.com/actions/runner-images/issues/10924
+      - name: Run native multicast tests
+        if: runner.os == 'macOS'
+        run: sudo "$(command -v node)" ./node_modules/jest/bin/jest.js --runInBand test/biblesync_native.test.js
       - name: Run multicast, network-failure and upstream interoperability tests
         if: github.event_name == 'workflow_dispatch' && runner.os == 'Linux'
         run: |

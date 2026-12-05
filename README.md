@@ -92,7 +92,10 @@ follow speakers on a network where you are comfortable receiving their messages.
 
 ## Tests
 
-Run `npm test -- --runInBand` after building. The Linux workflow additionally
+Run `npm test -- --runInBand` after building. Native session tests require IPv4
+multicast access. On GitHub-hosted macOS runners, the workflow runs those tests
+as root to work around [local network privacy restrictions](https://github.com/actions/runner-images/issues/10924);
+the remaining tests run without elevated privileges. The Linux workflow additionally
 supports a manually triggered multicast, network-failure and installed
 BibleSync-library interoperability run. To run multicast and fault tests locally:
 
