@@ -8,6 +8,7 @@
   "scripts": {
     "build": "node-gyp rebuild",
     "clean": "node-gyp clean",
+    "pub": "rm -rf build node_modules biblesync && npm publish ./",
     "doc": "jsdoc2md biblesync.js > API.md",
     "test": "jest"
   },
